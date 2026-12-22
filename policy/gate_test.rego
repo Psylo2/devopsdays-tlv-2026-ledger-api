@@ -128,3 +128,56 @@ test_allow_staging_no_critical if {
 		),
 	})
 }
+
+# --- PROD: shared base with scan ---
+
+prod_input := object.union(good_input, {
+	"stage": "PROD",
+	"evidence": array.concat(
+		good_input.evidence,
+		[
+			{"kind": "security-scan", "verified": true, "predicate": {"critical": 0, "high": 0}},
+			{"kind": "release-approval", "verified": true, "predicate": {"role": "Release Manager", "approver": "Rita", "ticket": "CHG001"}},
+		],
+	),
+})
+
+# --- allow: PROD with correct approval ---
+
+test_allow_prod_with_release_manager if {
+	allow with input as prod_input
+}
+
+# --- deny: PROD no approval ---
+
+test_deny_prod_no_approval if {
+	deny["no verified release-approval evidence"] with input as object.union(prod_input, {
+		"evidence": array.concat(
+			good_input.evidence,
+			[{"kind": "security-scan", "verified": true, "predicate": {"critical": 0, "high": 0}}],
+		),
+	})
+}
+
+test_allow_prod_has_approval if {
+	not deny["no verified release-approval evidence"] with input as prod_input
+}
+
+# --- deny: PROD wrong role ---
+
+test_deny_prod_wrong_role if {
+	some msg in deny
+	msg with input as object.union(prod_input, {
+		"evidence": array.concat(
+			good_input.evidence,
+			[
+				{"kind": "security-scan", "verified": true, "predicate": {"critical": 0, "high": 0}},
+				{"kind": "release-approval", "verified": true, "predicate": {"role": "Developer", "approver": "Dave", "ticket": "CHG002"}},
+			],
+		),
+	})
+}
+
+test_allow_prod_correct_role if {
+	count(deny) == 0 with input as prod_input
+}
